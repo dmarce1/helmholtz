@@ -6,87 +6,12 @@
 #include <optional>
 #include <span>
 
+#include <helmholtz/types.hpp>
+
 namespace helmholtz {
-
-// All dimensional quantities use CGS units; temperature is in kelvin.
-struct Input {
-    double temperature;
-    double density;
-    double abar;
-    double zbar;
-};
-
-struct Species {
-    double mass_fraction;
-    double mass_number;
-    double charge_number;
-};
-
-struct Composition {
-    double abar;
-    double zbar;
-};
 
 // Mass fractions must sum to one within 1e-12; no silent normalization.
 [[nodiscard]] Composition composition(std::span<Species const> species);
-
-// Partial derivatives hold the other three independent inputs fixed. As in the
-// original, composition derivatives do not differentiate the Ye=1e-16 floor.
-struct Quantity {
-    double value{};
-    double d_temperature{};
-    double d_density{};
-    double d_abar{};
-    double d_zbar{};
-};
-
-struct Thermodynamics {
-    Quantity pressure; // erg / cm^3
-    Quantity energy;   // specific internal energy, erg / g
-    Quantity entropy;  // specific entropy, erg / (g K)
-};
-
-struct Response {
-    double cv{}; // erg / (g K)
-    double cp{}; // erg / (g K)
-    double gamma1{};
-    double gamma2{};
-    double gamma3{};
-    double nabla_ad{};
-    double sound_speed{}; // cm / s, original relativistic expression
-    double chi_temperature{};
-    double chi_density{};
-    double adiabatic_pressure_derivative{}; // (dP/drho) at fixed specific entropy and composition
-    double newtonian_sound_speed{};         // sqrt(adiabatic_pressure_derivative), cm/s
-};
-
-struct Consistency {
-    double entropy_energy{};
-    double pressure_energy{};
-    double entropy_pressure{};
-};
-
-struct Result {
-    Thermodynamics total;
-    Thermodynamics gas; // ions + electrons/positrons + Coulomb
-    Thermodynamics radiation;
-    Thermodynamics ions;
-    Thermodynamics electrons_positrons;
-    Thermodynamics coulomb;
-    Response response;
-    Response gas_response;
-    Quantity electron_chemical_potential;      // eta = kinetic mu_e / (k_B T)
-    Quantity electron_positron_number_density; // n_e- + n_e+, cm^-3
-    double ion_number_density{};
-    double net_electron_number_density{}; // n_e- - n_e+, cm^-3
-    double plasma_coupling{};
-    Consistency consistency;
-    bool coulomb_suppressed{}; // upstream fallback for nonpositive total P or e
-};
-
-struct Options {
-    bool coulomb_corrections = true;
-};
 
 // Uses the embedded 541 x 201 Timmes table by default. Copies share immutable
 // storage. Concurrent const evaluations require no locks or per-call allocation.
@@ -101,6 +26,9 @@ class Eos {
 
     Eos(); // Embedded constants: no data file, table copy, or heap allocation.
     explicit Eos(std::filesystem::path const &table_path); // Optional alternate table.
+
+    // Non-owning view of the selected immutable table, valid while its owner lives.
+    [[nodiscard]] TableView tableView() const;
 
     // Invalid/nonfinite inputs throw invalid_argument; off-table states throw
     // out_of_range. No extrapolation. Abar and Zbar must both be positive.

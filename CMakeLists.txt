@@ -35,6 +35,10 @@ if(BUILD_TESTING)
     add_test(NAME embedded_table_integrity COMMAND helmholtz_table_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/data/helm_table.dat)
 
+    add_executable(helmholtz_device_core_tests tests/test_device_core.cpp)
+    target_link_libraries(helmholtz_device_core_tests PRIVATE helmholtz::helmholtz)
+    add_test(NAME device_core COMMAND helmholtz_device_core_tests)
+
     add_executable(helmholtz_inverse_tests tests/test_temperature.cpp)
     target_link_libraries(helmholtz_inverse_tests PRIVATE helmholtz::helmholtz)
     add_test(NAME temperature_inversion COMMAND helmholtz_inverse_tests)

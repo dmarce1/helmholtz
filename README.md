@@ -114,6 +114,49 @@ internal energy and targets outside the searched attainable range throw
 discontinuity gap, throws `std::runtime_error`. Forward-EOS input errors propagate.
 No kinetic or rest-mass energy is automatically subtracted from the supplied target.
 
+## Host/device core
+
+`<helmholtz/device.hpp>` provides a header-only C++20-compatible numerical core,
+annotated for CUDA when compiled by NVCC. It uses the same arithmetic as the
+C++23 `Eos` host interface. `Eos::tableView()` returns a trivially copyable,
+non-owning `TableView`; its pointers remain valid while the table owner lives.
+For device calls, copy the 21 table fields and nine coordinate/spacing arrays
+to device-accessible storage and replace the view's pointers. The library does
+not allocate CUDA storage or select a CUDA device. Each field has
+`density_points * temperature_points` doubles; density coordinate arrays have
+`density_points + 1`, and temperature coordinate arrays have
+`temperature_points + 1` doubles.
+
+```cpp
+#include <helmholtz/device.hpp>
+#include <helmholtz/eos.hpp>
+
+helmholtz::Eos const eos;
+auto const table = eos.tableView();
+helmholtz::Result result;
+auto status = helmholtz::evaluate(table, {1.0e8, 1.0e6, 12.0, 6.0}, result);
+double temperature{};
+status = helmholtz::temperature(table, 1.0e6, result.gas.energy.value, {12.0, 6.0},
+    helmholtz::Variable::energy, helmholtz::Component::gas, temperature);
+```
+
+`evaluate` and `temperature` return `Status`, without exceptions or allocations.
+The inverse supports pressure, specific energy, and specific entropy for either
+`Component::total` or `Component::gas`. Its optional final temperature guess is
+zero when unspecified; positive guesses are clamped to the temperature domain.
+The output temperature changes only on success. The solver preserves safeguarded
+Newton iteration, logarithmic bisection, interpolation noise estimates, and
+Coulomb branch searches from the host inverse. It does not extrapolate.
+
+Use the gas component and gas-only inversions when radiation is evolved separately.
+`validate(result, component)` independently checks positive material pressure,
+energy, heat capacity, and adiabatic pressure derivative, plus finite entropy and
+derivatives. In particular, the upstream Coulomb fallback tests total quantities
+and cannot guarantee gas-only admissibility. Signed entropy is accepted.
+Raw forward evaluation retains upstream behavior; call `validate` before using
+an EOS result for hydrodynamics. Device arithmetic should retain IEEE behavior;
+do not compile this core with fast math.
+
 ## Adiabatic derivative and sound speeds
 
 For Newtonian hydrodynamics at fixed composition, use
